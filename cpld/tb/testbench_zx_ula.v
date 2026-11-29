@@ -12,58 +12,53 @@ assign #5 clkcpu0 = clkcpu;
 wire n_rstcpu;
 wire [15:0] a_cpu, a_cpu_cpu;
 wire [7:0] d_cpu_o, d_cpu_i;
+wire n_d_cpu_oe;
 wire n_rd, n_rd_cpu;
 wire n_wr, n_wr_cpu;
 wire n_iorq, n_iorq_cpu;
 wire n_mreq, n_mreq_cpu;
 wire n_m1, n_m1_cpu;
 wire n_rfsh, n_rfsh_cpu;
-wire n_wait_cpu;
 wire n_int;
-wire n_nmi, n_nmi0;
+wire n_nmi;
 
-T80na cpu1(
-    .RESET_n(n_rstcpu),
-    .CLK_n(clkcpu0),
-    .WAIT_n(n_wait_cpu),
-    .INT_n(n_int),
-    .NMI_n(n_nmi0),
-    .BUSRQ_n(1'b1),
-    .M1_n(n_m1_cpu),
-    .MREQ_n(n_mreq_cpu),
-    .IORQ_n(n_iorq_cpu),
-    .RD_n(n_rd_cpu),
-    .WR_n(n_wr_cpu),
-    .RFSH_n(n_rfsh_cpu),
-    .A(a_cpu_cpu),
-    .D_i(d_cpu_i),
-    .D_o(d_cpu_o)
+wire [15:0] a_cpu_raw;
+wire n_a_cpu_oe, n_cpu_controls_oe;
+wire mreq, iorq, rd, wr, m1, rfsh;
+
+Z80 cpu1(
+    .clk(clkcpu0),
+    .reset(~n_rstcpu),
+    .p_int(~n_int),
+    .nmi(~n_nmi),
+    .p_wait(1'b0),
+    .busrq(1'b0),
+    .busack(),
+    .adr(a_cpu_raw),
+    .data_in(d_cpu_i),
+    .data_out(d_cpu_o),
+    .adr_z(n_a_cpu_oe),
+    .data_z(n_d_cpu_oe),
+    .controls_z(n_cpu_controls_oe),
+    .p_m1(m1),
+    .mreq(mreq),
+    .iorq(iorq),
+    .rd(rd),
+    .wr(wr),
+    .rfsh(rfsh),
+    .halt()
 );
 
-// z80_top_direct_n cpu1(
-//     .nM1(n_m1_cpu),
-//     .nMREQ(n_mreq_cpu),
-//     .nIORQ(n_iorq_cpu),
-//     .nRD(n_rd_cpu),
-//     .nWR(n_wr_cpu),
-//     .nRFSH(n_rfsh_cpu),
-//     .nWAIT(1'b1),
-//     .nINT(n_int),
-//     .nNMI(n_nmi),
-//     .nRESET(rst_n),
-//     .nBUSRQ(1'b1),
-//     .CLK(clkcpu),
-//     .A(a_cpu_cpu),
-//     .D(d_cpu_o)
-// );
-// assign d_cpu_o = n_wr? d_cpu_i : {8{1'bz}};
+assign a_cpu_cpu = n_a_cpu_oe ? 16'hffff : a_cpu_raw;
+assign {n_mreq_cpu, n_iorq_cpu, n_rd_cpu, n_wr_cpu} = n_cpu_controls_oe ? 4'b1111 : ~{mreq, iorq, rd, wr};
+assign {n_m1_cpu, n_rfsh_cpu} = ~{m1, rfsh};
 
 
 /* ULA */
 wire [7:0] vd, xd;
 wire [18:0] va;
 wire [17:14] ra;
-wire m_romcs;
+wire n_romcs;
 wire n_vrd;
 wire n_vwr;
 reg n_magic;
@@ -129,10 +124,8 @@ end
 
 
 /* BUS ARBITER */
-assign n_wait_cpu = 1'b1;
 assign (pull1, highz0) n_rstcpu = 1'b1;
 assign (pull1, highz0) n_nmi = 1'b1;
-assign n_nmi0 = n_nmi; // workarround because for some reason T80na+ModelSim isn't working with pulled-up n_nmi
 assign rom_addr = {ra[16:14], a_cpu[13:0]};
 assign ram_addr_a = va;
 
@@ -141,12 +134,12 @@ assign vd =
     {8{1'bz}};
 
 assign (weak0, weak1) xd =
-    ~n_wr? d_cpu_o :
+    ~n_d_cpu_oe? d_cpu_o :
     ~n_romcs? rom_q :
     {8{1'bz}};
 
 assign d_cpu_i =
-    ~n_wr? d_cpu_o :
+    ~n_d_cpu_oe? d_cpu_o :
     ~n_romcs? rom_q :
     xd;
 
