@@ -1,0 +1,10 @@
+/obj_dir/
+/out/
+__pycache__/
+*.vcd
+*.ppm
+*.ram
+*.wav
+*.img
+*.flash
+/out-build.log
